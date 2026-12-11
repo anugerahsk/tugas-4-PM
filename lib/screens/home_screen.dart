@@ -1,84 +1,57 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../providers/user_provider.dart';
 import 'profile_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
-    @override
-    Widget build(BuildContext context) {
-      final provider = UserProvider.of(context);
-
+  @override
+  Widget build(BuildContext context) {
+    return Consumer<UserProvider>(
+      builder: (context, p, _) {
+        final loggedIn = p.user.isLoggedIn;
         return Scaffold(
           appBar: AppBar(
-  title: const Text('Home'),
-  backgroundColor: Colors.deepPurple,
-  foregroundColor: Colors.white,
-),
-body: provider.isLoading
-    ? const Center(child: CircularProgressIndicator())
-    : Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24.0),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(
-                Icons.home,
-                size: 80,
-                color: Colors.deepPurple,
+            title: const Text('Home'),
+            backgroundColor: Colors.deepPurple,
+            foregroundColor: Colors.white,
+            actions: [
+              IconButton(
+                tooltip: 'Ganti tema',
+                icon: Icon(p.isDark ? Icons.light_mode : Icons.dark_mode),
+                onPressed: p.toggleTheme,
               ),
-              const SizedBox(height: 24),
-              Text(
-                provider.user.isLoggedIn
-                    ? 'Selamat datang, ${provider.user.name}!'
-                    : 'Selamat datang, Tamu!',
-                style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 16),
-              if (provider.user.isLoggedIn) ...[
-                Text(
-                  'Email: ${provider.user.email}',
-                  style: const TextStyle(
-                    fontSize: 14,
-                    color: Colors.grey,
-                  ),
-                ),
-                const SizedBox(height: 24),
-                ElevatedButton.icon(
-                  onPressed: () {
-                    Navigator.push(
-                       context,
-                       MaterialPageRoute(
-                         builder: (context) => const ProfileScreen(),
-                       ),
-                    );
-                  },
-                  icon: const Icon(Icons.person),
-                  label: const Text('Lihat Profil'),
-                ),
-              ] else ...[
-                ElevatedButton.icon(
-                  onPressed: () {
-                    Navigator.push(
-                       context,
-                       MaterialPageRoute(
-                         builder: (context) => const ProfileScreen(),
-                       ),
-                    );
-                  },
-                  icon: const Icon(Icons.login),
-                  label: const Text('Login / Daftar'),
-                ),
-              ],
             ],
-                   ),
-                 ),
-               ),
+          ),
+          body: Center(
+            child: p.isLoading
+                ? const CircularProgressIndicator()
+                : Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(Icons.home, size: 80),
+                      Text(
+                        'Selamat datang, ${loggedIn ? p.user.name : 'Tamu'}!',
+                        style: const TextStyle(fontSize: 20),
+                      ),
+                      if (loggedIn) Text('Email: ${p.user.email}'),
+                      Text('Aplikasi dibuka ${p.visitCount} kali'),
+                      const SizedBox(height: 24),
+                      ElevatedButton(
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const ProfileScreen(),
+                          ),
+                        ),
+                        child: Text(loggedIn ? 'Lihat Profil' : 'Login / Daftar'),
+                      ),
+                    ],
+                  ),
+          ),
         );
-    }
+      },
+    );
+  }
 }

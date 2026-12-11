@@ -2,107 +2,75 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/user.dart';
 
-class UserProvider extends InheritedWidget {
-  final User user;
-  final Function(User) updateUser;
-  final VoidCallback logout;
-  final bool isLoading;
+class UserProvider extends ChangeNotifier {
+  User user = User(name: '', email: '');
+  bool isLoading = true;
+  bool isDark = false;
+  int visitCount = 0;
+  List<String> favorites = [];
 
-    const UserProvider({
-      super.key,
-      required this.user,
-      required this.updateUser,
-      required this.logout,
-      required this.isLoading,
-      required super.child,
-    });
+  Future<void> load() async {
+    final prefs = await SharedPreferences.getInstance();
+    user = User(
+      name: prefs.getString('user_name') ?? '',
+      email: prefs.getString('user_email') ?? '',
+      isLoggedIn: prefs.getBool('is_logged_in') ?? false,
+    );
+    isDark = prefs.getBool('is_dark_mode') ?? false; // Latihan 1
+    visitCount = (prefs.getInt('visit_count') ?? 0) + 1; // Latihan 2
+    await prefs.setInt('visit_count', visitCount);
+    favorites = prefs.getStringList('favorites') ?? []; // Latihan 3
+    isLoading = false;
+    notifyListeners();
+  }
 
-    static UserProvider of(BuildContext context) {
-      final provider =
-          context.dependOnInheritedWidgetOfExactType<UserProvider>();
-      assert(provider != null, 'UserProvider tidak ditemukan di context');
-      return provider!;
+  // Mengembalikan pesan error, atau null jika berhasil (Latihan 5)
+  Future<String?> saveProfile(String name, String email) async {
+    if (RegExp(r'[<>{};]').hasMatch(name)) {
+      return 'Nama mengandung karakter berbahaya';
     }
-
-    @override
-    bool updateShouldNotify(UserProvider oldWidget) {
-      return oldWidget.user != user || oldWidget.isLoading != isLoading;
+    final prefs = await SharedPreferences.getInstance();
+    // Simulasi: email tersimpan dianggap sudah terdaftar
+    if (!user.isLoggedIn &&
+        prefs.getString('user_email')?.toLowerCase() == email.toLowerCase()) {
+      return 'Email sudah digunakan';
     }
-}
+    await prefs.setString('user_name', name);
+    await prefs.setString('user_email', email);
+    await prefs.setBool('is_logged_in', true);
+    user = User(name: name, email: email, isLoggedIn: true);
+    notifyListeners();
+    return null;
+  }
 
-// StatefulWidget yang membungkus InheritedWidget
-class UserProviderWrapper extends StatefulWidget {
-  final Widget child;
+  Future<void> logout() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('user_name');
+    await prefs.setBool('is_logged_in', false);
+    user = user.copyWith(name: '', isLoggedIn: false);
+    notifyListeners();
+  }
 
-    const UserProviderWrapper({super.key, required this.child});
+  Future<void> toggleTheme() async {
+    isDark = !isDark;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('is_dark_mode', isDark);
+  }
 
-    @override
-    State<UserProviderWrapper> createState() => _UserProviderWrapperState();
-}
+  Future<void> addFavorite(String item) async {
+    if (item.isEmpty || favorites.contains(item)) return;
+    await _saveFavorites([...favorites, item]);
+  }
 
-class _UserProviderWrapperState extends State<UserProviderWrapper> {
-  User _user = User(name: '', email: '');
-  bool _isLoading = true;
+  Future<void> removeFavorite(String item) async {
+    await _saveFavorites(favorites.where((f) => f != item).toList());
+  }
 
-    @override
-    void initState() {
-      super.initState();
-      _loadUser();
-    }
-
-    // Memuat data user dari SharedPreferences
-    Future<void> _loadUser() async {
-      final prefs = await SharedPreferences.getInstance();
-      final name = prefs.getString('user_name') ?? '';
-      final email = prefs.getString('user_email') ?? '';
-      final isLoggedIn = prefs.getBool('is_logged_in') ?? false;
-
-        setState(() {
-          _user = User(
-            name: name,
-            email: email,
-            isLoggedIn: isLoggedIn,
-          );
-          _isLoading = false;
-        });
-    }
-
-    // Menyimpan data user ke SharedPreferences
-    Future<void> _updateUser(User newUser) async {
-      setState(() {
-        _isLoading = true;
-      });
-
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString('user_name', newUser.name);
-        await prefs.setString('user_email', newUser.email);
-        await prefs.setBool('is_logged_in', newUser.isLoggedIn);
-
-        setState(() {
-          _user = newUser;
-          _isLoading = false;
-        });
-    }
-
-    // Logout: hapus data user (kecuali email)
-    Future<void> _logout() async {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.remove('user_name');
-      await prefs.setBool('is_logged_in', false);
-
-        setState(() {
-          _user = _user.copyWith(name: '', isLoggedIn: false);
-        });
-    }
-
-    @override
-    Widget build(BuildContext context) {
-      return UserProvider(
-        user: _user,
-        updateUser: _updateUser,
-        logout: _logout,
-        isLoading: _isLoading,
-        child: widget.child,
-      );
-    }
+  Future<void> _saveFavorites(List<String> list) async {
+    favorites = list;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList('favorites', list);
+  }
 }

@@ -1,197 +1,165 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../providers/user_provider.dart';
+import '../widgets/custom_text_field.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
 
-    @override
-    State<ProfileScreen> createState() => _ProfileScreenState();
+  @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
   final _formKey = GlobalKey<FormState>();
-  late TextEditingController _nameController;
-  late TextEditingController _emailController;
+  late final TextEditingController _name;
+  late final TextEditingController _email;
+  final _favorite = TextEditingController();
 
-    @override
-    void initState() {
-      super.initState();
-      final provider = context.getInheritedWidgetOfExactType<UserProvider>()!;
-      _nameController = TextEditingController(text: provider.user.name);
-      _emailController = TextEditingController(text: provider.user.email);
-    }
+  @override
+  void initState() {
+    super.initState();
+    final user = context.read<UserProvider>().user;
+    _name = TextEditingController(text: user.name);
+    _email = TextEditingController(
+      text: user.isLoggedIn ? user.email : '',
+    );
+  }
 
-    @override
-    void dispose() {
-      _nameController.dispose();
-      _emailController.dispose();
-      super.dispose();
-    }
+  @override
+  void dispose() {
+    _name.dispose();
+    _email.dispose();
+    _favorite.dispose();
+    super.dispose();
+  }
 
-    void _saveProfile() {
-      if (_formKey.currentState!.validate()) {
-        final provider = UserProvider.of(context);
-        final updatedUser = provider.user.copyWith(
-          name: _nameController.text.trim(),
-          email: _emailController.text.trim(),
-          isLoggedIn: true,
-        );
+  Future<void> _saveProfile() async {
+    if (!_formKey.currentState!.validate()) return;
+    final error = await context
+        .read<UserProvider>()
+        .saveProfile(_name.text.trim(), _email.text.trim());
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(error ?? 'Profil berhasil disimpan'),
+      backgroundColor: error == null ? Colors.green : Colors.red,
+    ));
+  }
 
-         provider.updateUser(updatedUser);
-
-         ScaffoldMessenger.of(context).showSnackBar(
-           const SnackBar(
-             content: Text('Profil berhasil disimpan'),
-            backgroundColor: Colors.green,
+  Future<void> _logout() async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Logout'),
+        content: const Text('Apakah Anda yakin ingin logout?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Batal'),
           ),
-        );
-    }
-}
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Logout'),
+          ),
+        ],
+      ),
+    );
+    if (yes != true || !mounted) return;
+    await context.read<UserProvider>().logout();
+    if (mounted) Navigator.pop(context);
+  }
 
-void _logout() {
-  showDialog(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: const Text('Logout'),
-      content: const Text('Apakah Anda yakin ingin logout?'),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Batal'),
-        ),
-        TextButton(
-          onPressed: () {
-            Navigator.pop(context);
-            UserProvider.of(context).logout();
-            Navigator.pop(context);
-          },
-          child: const Text('Logout', style: TextStyle(color: Colors.red)),
-        ),
-      ],
-    ),
-  );
-}
-
-@override
-Widget build(BuildContext context) {
-  final provider = UserProvider.of(context);
-
+  @override
+  Widget build(BuildContext context) {
+    final p = context.watch<UserProvider>();
     return Scaffold(
       appBar: AppBar(
         title: const Text('Profil'),
         backgroundColor: Colors.deepPurple,
         foregroundColor: Colors.white,
         actions: [
-          if (provider.user.isLoggedIn)
-            IconButton(
-              icon: const Icon(Icons.logout),
-              onPressed: _logout,
-              tooltip: 'Logout',
-            ),
+          if (p.user.isLoggedIn)
+            IconButton(icon: const Icon(Icons.logout), onPressed: _logout),
         ],
       ),
-      body: provider.isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : SingleChildScrollView(
-              child: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Form(
-                  key: _formKey,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const SizedBox(height: 16),
-                      const CircleAvatar(
-                        radius: 50,
-                        backgroundColor: Colors.deepPurple,
-                        child: Icon(
-                          Icons.person,
-                          size: 60,
-    color: Colors.white,
-  ),
-),
-const SizedBox(height: 24),
-TextFormField(
-  controller: _nameController,
-  decoration: const InputDecoration(
-    labelText: 'Nama',
-    prefixIcon: Icon(Icons.person),
-    border: OutlineInputBorder(),
-  ),
-  validator: (value) {
-    if (value == null || value.trim().isEmpty) {
-      return 'Nama tidak boleh kosong';
-    }
-    return null;
-  },
-),
-const SizedBox(height: 16),
-TextFormField(
-  controller: _emailController,
-  decoration: const InputDecoration(
-    labelText: 'Email',
-    prefixIcon: Icon(Icons.email),
-    border: OutlineInputBorder(),
-  ),
-  keyboardType: TextInputType.emailAddress,
-  validator: (value) {
-    if (value == null || value.trim().isEmpty) {
-      return 'Email tidak boleh kosong';
-    }
-    final emailRegex = RegExp(r'^[^@]+@[^@]+\.[^@]+');
-    if (!emailRegex.hasMatch(value.trim())) {
-      return 'Format email tidak valid';
-    }
-    return null;
-  },
-),
-const SizedBox(height: 24),
-ElevatedButton.icon(
-  onPressed: _saveProfile,
-  icon: const Icon(Icons.save),
-  label: const Text('Simpan Profil'),
-  style: ElevatedButton.styleFrom(
-    backgroundColor: Colors.deepPurple,
-    foregroundColor: Colors.white,
-    padding: const EdgeInsets.symmetric(vertical: 16),
-  ),
-),
-const SizedBox(height: 16),
-Card(
-  color: Colors.amber[50],
-  child: Padding(
-    padding: const EdgeInsets.all(16.0),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Icon(Icons.info, color: Colors.amber[800]),
-            const SizedBox(width: 8),
-            const Text(
-              'Catatan Keamanan',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                                         ),
-                                       ),
-                                     ],
-                                   ),
-                                   const SizedBox(height: 8),
-                                   const Text(
-                                     'Data disimpan di SharedPreferences (plaintext). '
-                                     'Jangan simpan password atau data sensitif di sini. '
-                                     'Gunakan secure storage untuk data sensitif.',
-                                     style: TextStyle(fontSize: 12),
-                                   ),
-                                 ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+            const CircleAvatar(
+              radius: 50,
+              backgroundColor: Colors.deepPurple,
+              child: Icon(Icons.person, size: 60, color: Colors.white),
+            ),
+            const SizedBox(height: 16),
+            Form(
+              key: _formKey,
+              child: Column(children: [
+                CustomTextField(
+                  controller: _name,
+                  label: 'Nama',
+                  icon: Icons.person,
+                  validator: (v) => (v ?? '').trim().isEmpty
+                      ? 'Nama tidak boleh kosong'
+                      : null,
+                ),
+                CustomTextField(
+                  controller: _email,
+                  label: 'Email',
+                  icon: Icons.email,
+                  keyboardType: TextInputType.emailAddress,
+                  validator: (v) {
+                    final email = (v ?? '').trim();
+                    if (email.isEmpty) return 'Email tidak boleh kosong';
+                    if (!RegExp(r'^[^@]+@[^@]+\.[^@]+').hasMatch(email)) {
+                      return 'Format email tidak valid';
+                    }
+                    return null;
+                  },
+                ),
+              ]),
+            ),
+            ElevatedButton(
+              onPressed: _saveProfile,
+              child: const Text('Simpan Profil'),
+            ),
+            const SizedBox(height: 24),
+            const Text('Hobi Favorit', style: TextStyle(fontSize: 18)),
+            CustomTextField(
+              controller: _favorite,
+              label: 'Hobi baru',
+              icon: Icons.favorite,
+            ),
+            OutlinedButton(
+              onPressed: () {
+                p.addFavorite(_favorite.text.trim());
+                _favorite.clear();
+              },
+              child: const Text('Tambah'),
+            ),
+            for (final item in p.favorites)
+              ListTile(
+                title: Text(item),
+                trailing: IconButton(
+                  icon: const Icon(Icons.delete),
+                  onPressed: () => p.removeFavorite(item),
                 ),
               ),
-        );
-    }
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.info, color: Colors.amber),
+                title: const Text('Catatan Keamanan'),
+                subtitle: const Text(
+                  'Data disimpan di SharedPreferences (plaintext). '
+                  'Jangan simpan password atau data sensitif di sini. '
+                  'Gunakan secure storage untuk data sensitif.',
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
